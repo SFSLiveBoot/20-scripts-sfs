@@ -133,6 +133,7 @@ $(find /tmp/.X11-unix/ -name "X*" -type s -printf 'L %p - - - - /var/lib/host/X1
 L /run/udev - - - - /var/lib/host/udev
 L /dev/dri - - - - /var/lib/host/dev/dri
 L /dev/kvm - - - - /var/lib/host/dev/kvm
+L /home/user/.Xauthority - - - - /var/lib/host/Xauthority
 EOF
 
 mkdir -p "$rootfs_setup/etc/sudoers.d/"
