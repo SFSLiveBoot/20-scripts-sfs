@@ -83,10 +83,12 @@ EOF
 
 
 cat >"$rootfs_setup/etc/motd" <<EOF
-
 Type 'exit' to stop the container.
 
 EOF
+
+mkdir -p "$rootfs_setup/etc/update-motd.d"
+ln -sf /bin/true "$rootfs_setup/etc/update-motd.d/10-uname"
 
 cat >"$rootfs_setup/etc/debian_chroot" <<EOF
 $name
