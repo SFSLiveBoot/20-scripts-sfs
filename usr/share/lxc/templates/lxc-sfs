@@ -54,6 +54,7 @@ cat >"$rootfs_setup/etc/systemd/system/console-getty.service.d/autologin.conf" <
 ExecStart=
 ExecStartPre=rm -f /var/run/nologin
 ExecStartPre=sed '/^[^#].*pam_deny/s/^/#/' -i /etc/pam.d/common-account /etc/pam.d/common-auth /etc/pam.d/common-auth /etc/pam.d/common-session
+EnvironmentFile=-/etc/environment.d/*
 Environment=PULSE_SERVER=unix:/var/lib/host/pulse/native${DISPLAY:+ DISPLAY=$DISPLAY XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 QT_X11_NO_MITSHM=1 GSK_RENDERER=cairo}
 ExecStart=-/sbin/agetty -a user -o '-p -f -- \\\\u' --noclear --keep-baud console 115200,38400,9600 xterm
 ExecStopPost=/sbin/poweroff
@@ -141,6 +142,10 @@ cat >"$rootfs_setup/etc/sudoers.d/no-passwd" <<EOF
 user ALL = NOPASSWD: ALL
 EOF
 
+printf "" >"$rootfs_setup/etc/issue"
+
+echo "$name" >"$rootfs_setup/etc/hostname"
+
 rootfs_parts=""
 for sfs in $("$lbu/lbu_cli.py" locate-sfs $sfs_list); do
   sfs_mnt=""
@@ -166,6 +171,8 @@ mount_entries="/var/lib/apt/lists:var/lib/apt/lists /var/cache/apt/archives:var/
 
 cat >"$path/config" <<EOF
 lxc.uts.name = ${name}
+
+lxc.init.cmd = /sbin/init systemd.show_status=false systemd.log_level=err
 
 lxc.hook.pre-start = mkdir -p "$rootfs_setup" "${rootfs_setup%/setup}/rw"
 lxc.hook.pre-start = install -d -m 0775 -o "${user_name}" -g 1000 "${user_home}/Downloads/${name}"
