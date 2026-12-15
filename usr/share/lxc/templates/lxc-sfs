@@ -66,6 +66,9 @@ Requires=basic.target
 EOF
 ln -s lxc-container.target "$rootfs_setup/etc/systemd/system/default.target"
 
+mkdir -p "$rootfs_setup/etc/systemd/system-generators"
+ln -s /dev/null "$rootfs_setup/etc/systemd/system-generators/snapd-generator"
+
 mkdir -p "$rootfs_setup/etc/systemd/system/lxc-container.target.wants"
 ln -s ../console-getty.service "$rootfs_setup/etc/systemd/system/lxc-container.target.wants/"
 ln -s ../NetworkManager.service "$rootfs_setup/etc/systemd/system/lxc-container.target.wants/"
