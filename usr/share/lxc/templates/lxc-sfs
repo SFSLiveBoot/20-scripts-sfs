@@ -47,55 +47,64 @@ user_name="$(getent passwd "$primary_uid" | cut -f1 -d:)"
 rootfs_setup="$(mktemp -d /run/lxc/rootfs-${name}-XXX)/setup"
 chmod 755 "${rootfs_setup%/setup}"
 
-mkdir -p "$rootfs_setup/etc/systemd/user/" "$rootfs_setup/etc/systemd/system/console-getty.service.d/" "$rootfs_setup/etc/lxc/systemd-enabled/"
+create_file() {
+  mkdir -p "${1%/*}"
+  cat >"$1"
+}
+create_link() {
+  mkdir -p "${1%/*}"
+  ln -sf "$2" "$1"
+}
 
-cat >"$rootfs_setup/etc/systemd/system/console-getty.service.d/autologin.conf" <<EOF
+create_file "$rootfs_setup/etc/systemd/system/console-getty.service.d/autologin.conf" <<EOF
 [Service]
 ExecStart=
 ExecStartPre=rm -f /var/run/nologin
 ExecStartPre=sed '/^[^#].*pam_deny/s/^/#/' -i /etc/pam.d/common-account /etc/pam.d/common-auth /etc/pam.d/common-auth /etc/pam.d/common-session
 EnvironmentFile=-/etc/environment.d/*
-Environment=PULSE_SERVER=unix:/var/lib/host/pulse/native${DISPLAY:+ DISPLAY=$DISPLAY XDG_SESSION_TYPE=x11 GDK_BACKEND=x11 QT_X11_NO_MITSHM=1 GSK_RENDERER=cairo}
+Environment=PULSE_SERVER=unix:/var/lib/host/pulse/native
 ExecStart=-/sbin/agetty -a user -o '-p -f -- \\\\u' --noclear --keep-baud console 115200,38400,9600 xterm
 ExecStopPost=/sbin/poweroff
 EOF
 
-cat >"$rootfs_setup/etc/systemd/system/lxc-container.target" <<EOF
+test -z "${DISPLAY:+set}" || create_file "$rootfs_setup/etc/environment.d/10-x11-display.conf" <<EOF
+DISPLAY=$DISPLAY
+XDG_SESSION_TYPE=x11
+GDK_BACKEND=x11
+QT_X11_NO_MITSHM=1
+GSK_RENDERER=cairo
+EOF
+
+create_file "$rootfs_setup/etc/systemd/system/lxc-container.target" <<EOF
 [Unit]
 Requires=basic.target
 EOF
-ln -s lxc-container.target "$rootfs_setup/etc/systemd/system/default.target"
+create_link "$rootfs_setup/etc/systemd/system/default.target" lxc-container.target
 
-mkdir -p "$rootfs_setup/etc/systemd/system-generators"
-ln -s /dev/null "$rootfs_setup/etc/systemd/system-generators/snapd-generator"
+create_link "$rootfs_setup/etc/systemd/system-generators/snapd-generator" /dev/null
+create_link "$rootfs_setup/etc/systemd/system/lxc-container.target.wants/" ../console-getty.service
+create_link "$rootfs_setup/etc/systemd/system/lxc-container.target.wants/" ../NetworkManager.service
+create_link "$rootfs_setup/etc/systemd/system/lxc-container.target.wants/" ../dnsmasq.service
 
-mkdir -p "$rootfs_setup/etc/systemd/system/lxc-container.target.wants"
-ln -s ../console-getty.service "$rootfs_setup/etc/systemd/system/lxc-container.target.wants/"
-ln -s ../NetworkManager.service "$rootfs_setup/etc/systemd/system/lxc-container.target.wants/"
-ln -s ../dnsmasq.service "$rootfs_setup/etc/systemd/system/lxc-container.target.wants/"
-
-mkdir -p "$rootfs_setup/usr/share/google-chrome/extensions"
-cat >"$rootfs_setup/usr/share/google-chrome/extensions/ddkjiahejlhfcafbddmgiahcphecmpfh.json" <<EOF
+create_file "$rootfs_setup/usr/share/google-chrome/extensions/ddkjiahejlhfcafbddmgiahcphecmpfh.json" <<EOF
 {
   "external_update_url": "https://clients2.google.com/service/update2/crx"
 }
 EOF
 
 
-cat >"$rootfs_setup/etc/motd" <<EOF
+create_file "$rootfs_setup/etc/motd" <<EOF
 Type 'exit' to stop the container.
 
 EOF
 
-mkdir -p "$rootfs_setup/etc/update-motd.d"
-ln -sf /bin/true "$rootfs_setup/etc/update-motd.d/10-uname"
+create_link "$rootfs_setup/etc/update-motd.d/10-uname" /bin/true
 
-cat >"$rootfs_setup/etc/debian_chroot" <<EOF
+create_file "$rootfs_setup/etc/debian_chroot" <<EOF
 $name
 EOF
 
-mkdir -p "$rootfs_setup/etc/NetworkManager/system-connections"
-cat >"$rootfs_setup/etc/NetworkManager/system-connections/eth0.nmconnection" <<EOF
+create_file "$rootfs_setup/etc/NetworkManager/system-connections/eth0.nmconnection" <<EOF
 [connection]
 id=eth0
 uuid=20a146ed-0abd-47e5-a4fc-961a60cc5e0e
@@ -120,30 +129,29 @@ method=disabled
 EOF
 chmod 600 "$rootfs_setup/etc/NetworkManager/system-connections/eth0.nmconnection" 
 
-mkdir -p "$rootfs_setup/etc/default"
-cat >"$rootfs_setup/etc/locale.conf" <<EOF
+create_file "$rootfs_setup/etc/locale.conf" <<EOF
 LANG=${LANG:-C.UTF-8}
 EOF
 
-test -n "${net_addr:+set}" ||
-    touch "$rootfs_setup/etc/lxc/systemd-enabled/NetworkManager.service"
+test -n "${net_addr:+set}" || {
+  mkdir -p "$rootfs_setup/etc/lxc/systemd-enabled/"
+  touch "$rootfs_setup/etc/lxc/systemd-enabled/NetworkManager.service"
+}
 
-mkdir -p "$rootfs_setup/etc/systemd/system-preset"
-cat >"$rootfs_setup/etc/systemd/system-preset/60-lxc-sfs.preset" <<EOF
+create_file "$rootfs_setup/etc/systemd/system-preset/60-lxc-sfs.preset" <<EOF
 disable *
 EOF
 
-mkdir -p "$rootfs_setup/etc/tmpfiles.d"
-cat >"$rootfs_setup/etc/tmpfiles.d/link-x11.conf" <<EOF
+create_file "$rootfs_setup/etc/tmpfiles.d/link-x11.conf" <<EOF
 $(find /tmp/.X11-unix/ -name "X*" -type s -printf 'L %p - - - - /var/lib/host/X11/%f\n')
 L /run/udev - - - - /var/lib/host/udev
 L /dev/dri - - - - /var/lib/host/dev/dri
 L /dev/kvm - - - - /var/lib/host/dev/kvm
+L /dev/fuse - - - - /var/lib/host/dev/fuse
 L /home/user/.Xauthority - - - - /var/lib/host/Xauthority
 EOF
 
-mkdir -p "$rootfs_setup/etc/sudoers.d/"
-cat >"$rootfs_setup/etc/sudoers.d/no-passwd" <<EOF
+create_file "$rootfs_setup/etc/sudoers.d/no-passwd" <<EOF
 user ALL = NOPASSWD: ALL
 EOF
 
@@ -174,7 +182,7 @@ devices_allow="c_1:8_r c_1:9_r c_1:5_r c_1:3_rw c_1:7_rw c_5:0_rw c_10:200_rw c_
 
 mount_entries="/var/lib/apt/lists:var/lib/apt/lists /var/cache/apt/archives:var/cache/apt/archives ${user_home}/Downloads/${name}:home/user/Downloads /dev:var/lib/host/dev:ro /tmp/.X11-unix:var/lib/host/X11:ro /run/udev:var/lib/host/udev:ro /usr/local/bin:var/lib/host/bin:ro /run/pcscd:var/lib/host/pcscd:ro /run/user/${primary_uid}/pulse:var/lib/host/pulse:ro${mount_entries:+ $mount_entries}"
 
-cat >"$path/config" <<EOF
+create_file "$path/config" <<EOF
 lxc.uts.name = ${name}
 
 lxc.init.cmd = /sbin/init systemd.show_status=false systemd.log_level=err
